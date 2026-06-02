@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบจัดการใบส่งของ / บิลเงินสด - BIGBOOM LAUNDRY</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts (Sarabun & Prompt) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Sarabun', 'Prompt', sans-serif;
+        }
+        .heading-font {
+            font-family: 'Prompt', sans-serif;
+        }
+        /* ซ่อนปุ่มและแถบควบคุมต่างๆ เวลาสั่งพิมพ์ PDF */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: #fff;
+                padding: 0 !important;
+            }
+            .print-shadow-none {
+                box-shadow: none !important;
+                border: none !important;
+            }
+            .print-p-0 {
+                padding: 0 !important;
+            }
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen no-print:pb-12">
+
+    <!-- แจ้งเตือน Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
+
+    <!-- ยืนยันการทำรายการผ่าน Modal แทน Confirm -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4 no-print animate-fade-in">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden transform scale-95 transition-all">
+            <div class="p-6">
+                <h3 class="font-bold text-lg text-slate-800 heading-font mb-2" id="confirm-title">ยืนยันการทำรายการ</h3>
+                <p class="text-sm text-slate-600 leading-relaxed" id="confirm-message">คุณต้องการยืนยันที่จะดำเนินการในขั้นตอนนี้ใช่หรือไม่?</p>
+            </div>
+            <div class="bg-slate-50 px-6 py-4 flex justify-end gap-2 border-t border-slate-100">
+                <button id="btn-confirm-cancel" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium rounded-lg text-sm transition">ยกเลิก</button>
+                <button id="btn-confirm-ok" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg text-sm transition">ยืนยัน</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- แถบด้านบนแสดงสถานะระบบ Cloud (ไม่แสดงเวลาพิมพ์) -->
+    <header class="bg-slate-800 text-white py-4 px-6 shadow-md no-print">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2 rounded-lg text-white">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold heading-font">BIGBOOM LAUNDRY</h1>
+                    <p class="text-xs text-slate-400">ระบบจัดการเอกสาร & บันทึกประวัติย้อนหลัง</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <span id="sync-status" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-amber-500 text-white">
+                    <span class="w-2 h-2 rounded-full bg-white animate-pulse"></span>
+                    กำลังเชื่อมต่อ Cloud...
+                </span>
+                <span id="user-display" class="text-xs text-slate-300 font-mono hidden sm:inline"></span>
+            </div>
+        </div>
+    </header>
+
+    <!-- หน้าปัดควบคุมหลัก (Dashboard) และประวัติเอกสาร (ไม่แสดงเวลาพิมพ์) -->
+    <main class="max-w-6xl mx-auto px-4 py-8 no-print" id="dashboard-view">
+        
+        <!-- เมนูสลับหน้าจอทำงาน -->
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+            <h2 class="text-2xl font-bold text-slate-800 heading-font">แดชบอร์ด & ประวัติเอกสารย้อนหลัง</h2>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="openCustomerManagerModal()" class="bg-white hover:bg-slate-50 text-slate-700 font-medium px-4 py-2.5 rounded-lg border border-slate-200 transition shadow-sm flex items-center gap-2 text-sm">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                    </svg>
+                    จัดการรายชื่อลูกค้า
+                </button>
+                <button onclick="openItemManagerModal()" class="bg-white hover:bg-slate-50 text-slate-700 font-medium px-4 py-2.5 rounded-lg border border-slate-200 transition shadow-sm flex items-center gap-2 text-sm">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                    </svg>
+                    จัดการรายการสินค้า/บริการ
+                </button>
+                <button onclick="openNewDocument()" class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-5 py-2.5 rounded-lg transition shadow-md flex items-center gap-2 text-sm">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                    </svg>
+                    สร้างเอกสารใหม่
+                </button>
+            </div>
+        </div>
+
+        <!-- กล่องตัวเลขสรุป (Summary Cards) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">ใบส่งของทั้งหมด</p>
+                    <h3 id="stat-quote-count" class="text-2xl font-bold text-slate-800 mt-1">0</h3>
+                </div>
+                <div class="bg-blue-50 text-blue-600 p-3 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">มูลค่าใบส่งของรวม</p>
+                    <h3 id="stat-quote-amount" class="text-2xl font-bold text-slate-800 mt-1">฿0.00</h3>
+                </div>
+                <div class="bg-emerald-50 text-emerald-600 p-3 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">บิลเงินสดทั้งหมด</p>
+                    <h3 id="stat-invoice-count" class="text-2xl font-bold text-slate-800 mt-1">0</h3>
+                </div>
+                <div class="bg-indigo-50 text-indigo-600 p-3 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-slate-400 font-semibold uppercase tracking-wider">มูลค่าบิลเงินสดรวม</p>
+                    <h3 id="stat-invoice-amount" class="text-2xl font-bold text-slate-800 mt-1">฿0.00</h3>
+                </div>
+                <div class="bg-purple-50 text-purple-600 p-3 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                    </svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Layout จัดระเบียบ: ประวัติ และ สรุปยอดรายลูกค้า -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <!-- ซ้าย: ตารางข้อมูลประวัติย้อนหลัง (col-span-2) -->
+            <div class="lg:col-span-2 bg-white rounded-xl shadow-md border border-slate-100 overflow-hidden flex flex-col justify-between">
+                <div>
+                    <!-- ส่วนค้นหาเอกสาร -->
+                    <div class="p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row gap-4 items-center justify-between">
+                        <h3 class="text-lg font-bold text-slate-800 heading-font">ประวัติรายการเอกสาร</h3>
+                        <div class="flex w-full sm:w-auto gap-2">
+                            <div class="relative flex-grow sm:flex-initial">
+                                <input type="text" id="search-input" oninput="filterHistoryTable()" placeholder="ค้นหาเลขที่, ลูกค้า, ชื่องาน..." class="pl-10 pr-4 py-2 w-full rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-blue-500">
+                                <svg class="w-5 h-5 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                                </svg>
+                            </div>
+                            <select id="filter-type" onchange="filterHistoryTable()" class="border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:border-blue-500">
+                                <option value="all">แสดงเอกสารทั้งหมด</option>
+                                <option value="quotation">เฉพาะใบส่งของ</option>
+                                <option value="invoice">เฉพาะบิลเงินสด</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- รายการตารางย้อนหลัง -->
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-sm">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold">
+                                    <th class="py-3 px-5">วันที่เอกสาร</th>
+                                    <th class="py-3 px-5">ประเภท</th>
+                                    <th class="py-3 px-5">เลขที่เอกสาร</th>
+                                    <th class="py-3 px-5">ชื่อลูกค้า</th>
+                                    <th class="py-3 px-5 text-right">ยอดสุทธิ</th>
+                                    <th class="py-3 px-5 text-center">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-table-body" class="divide-y divide-slate-100 text-slate-700">
+                                <tr>
+                                    <td colspan="6" class="py-8 text-center text-slate-400">
+                                        <span class="animate-pulse block">กำลังดาวน์โหลดข้อมูลย้อนหลังและซิงค์กับฐานข้อมูล...</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ขวา: วิเคราะห์วิเคราะห์สรุปยอดรายชื่อลูกค้าประจำเดือน (col-span-1) -->
+            <div class="bg-white rounded-xl shadow-md border border-slate-100 p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
+                        <h3 class="font-bold text-slate-800 heading-font text-base flex items-center gap-1.5">
+                            <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                            สรุปยอดแยกตามลูกค้า
+                        </h3>
+                        <!-- ตัวเลือกสลับรายเดือน -->
+                        <input type="month" id="summary-month-picker" onchange="updateCustomerMonthlySummary()" class="border border-slate-200 text-xs px-2.5 py-1.5 rounded-lg bg-white outline-none focus:border-blue-500 font-semibold text-slate-700 cursor-pointer">
+                    </div>
+
+                    <p class="text-xs text-slate-400 mb-4">ยอดเงินสรุปของลูกค้าแต่ละรายในเดือนที่เลือก (อิงตามวันที่ในบิลเอกสาร)</p>
+
+                    <!-- พื้นที่แสดงสรุปการวิเคราะห์ -->
+                    <div id="customer-summary-body" class="space-y-3 max-h-[350px] overflow-y-auto pr-1">
+                        <div class="text-center py-12 text-slate-400 text-xs animate-pulse">
+                            กำลังคำนวณสรุปประวัติยอดเงิน...
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-3 border-t border-slate-100 text-[10px] text-slate-400 text-center">
+                    วิเคราะห์และกรองข้อมูลแบบเรียลไทม์จากระบบ Cloud
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ส่วนแก้ไข/จัดการตัวเอกสาร (จะแสดงเมื่อเรียกใช้อ่านหรือเขียนเอกสาร) -->
+    <div id="editor-view" class="hidden py-8 px-4">
+        
+        <!-- แถบควบคุมด้านบนของ Editor (ไม่แสดงเวลาพิมพ์) -->
+        <div class="max-w-4xl mx-auto mb-6 bg-white p-4 rounded-xl shadow-md flex flex-wrap gap-4 justify-between items-center no-print">
+            <div class="flex items-center gap-2">
+                <button onclick="backToDashboard()" class="text-slate-600 hover:text-slate-800 hover:bg-slate-100 p-2 rounded-lg transition mr-2" title="กลับไปหน้าหลัก">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                    </svg>
+                </button>
+                <span class="text-slate-700 font-semibold heading-font text-sm hidden sm:inline">ประเภทเอกสาร:</span>
+                <div class="inline-flex rounded-md shadow-sm" role="group">
+                    <button type="button" id="btn-quote" onclick="setDocType('quotation')" class="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-l-lg hover:bg-blue-700">
+                        ใบส่งของ (Delivery Order)
+                    </button>
+                    <button type="button" id="btn-invoice" onclick="setDocType('invoice')" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 border-t border-b border-r border-slate-200 rounded-r-lg hover:bg-slate-200">
+                        บิลเงินสด (Cash Bill)
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span class="text-slate-700 text-xs font-medium">สีธีม:</span>
+                <input type="color" id="theme-color" value="#2563eb" onchange="updateThemeColor(this.value)" class="w-8 h-8 rounded-full border border-slate-300 cursor-pointer">
+
+                <!-- ปุ่มพิมพ์ / บันทึก PDF -->
+                <button onclick="window.print()" class="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-4 py-2 rounded-lg transition text-xs border border-slate-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                    </svg>
+                    พิมพ์ / PDF
+                </button>
+
+                <!-- ปุ่มเซฟขึ้น Cloud -->
+                <button onclick="saveDocumentToCloud()" id="btn-save-cloud" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2 rounded-lg transition text-xs shadow">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path>
+                    </svg>
+                    บันทึกข้อมูลย้อนหลัง
+                </button>
+            </div>
+        </div>
+
+        <!-- ตัวกระดาษใบงาน A4 -->
+        <div class="max-w-4xl mx-auto bg-white p-8 md:p-12 rounded-xl shadow-lg border border-slate-100 print-shadow-none print-p-0 relative" id="invoice-document">
+            
+            <!-- แถบสีตกแต่งตามธีมบนเอกสาร -->
+            <div id="theme-accent-bar" class="absolute top-0 left-0 right-0 h-2 bg-blue-600 rounded-t-xl print:hidden"></div>
+
+            <!-- ส่วนหัวเอกสาร: โลโก้ และ ข้อมูลร้านค้า -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8 pt-4">
+                <div class="flex flex-col gap-4">
+                    <!-- โลโก้ของร้าน -->
+                    <div class="relative group w-48 h-20 bg-slate-50 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center overflow-hidden cursor-pointer no-print" id="logo-container">
+                        <input type="file" id="logo-input" accept="image/*" class="absolute inset-0 opacity-0 cursor-pointer" onchange="previewLogo(event)">
+                        <div id="logo-placeholder" class="text-center p-2">
+                            <svg class="mx-auto h-8 w-8 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <p class="text-xs text-slate-500 mt-1">อัปโหลดโลโก้ (ถ้ามี)</p>
+                        </div>
+                        <img id="logo-image" src="" alt="Logo" class="hidden max-w-full max-h-full object-contain">
+                        <button type="button" id="btn-remove-logo" onclick="removeLogo(event)" class="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition hidden no-print">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        </button>
+                    </div>
+                    
+                    <div class="hidden print:block w-48 h-20 flex items-center">
+                        <img id="logo-image-print" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='80' viewBox='0 0 200 80'><rect width='200' height='80' fill='%23f3f4f6' rx='8'/><text x='50%' y='55%' font-family='sans-serif' font-size='14' fill='%239ca3af' text-anchor='middle'>BIGBOOM LAUNDRY</text></svg>" alt="Logo" class="max-w-full max-h-full object-contain">
+                    </div>
+
+                    <!-- ข้อมูลผู้ออกใบเสนอราคา (แก้ไขไม่ได้ ตามที่โจทย์กำหนดข้อมูลคงที่) -->
+                    <div>
+                        <h1 class="text-xl font-bold text-slate-800 heading-font" id="issuer-name">BIGBOOM LAUNDRY</h1>
+                        <p class="text-sm text-slate-600 mt-1 leading-relaxed">
+                            บ.49/3 ม.10 ต.ชะอม อ.แก่งคอย จ.สระบุรี
+                        </p>
+                        <div class="mt-2 text-xs text-slate-500 flex gap-2 flex-wrap">
+                            <span class="flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.94.725l.548 2.2a1 1 0 01-.321.988l-1.305.98a10.582 10.582 0 004.872 4.872l.98-1.305a1 1 0 01.988-.321l2.2.548a1 1 0 01.725.94V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+                                <span contenteditable="true" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition" id="issuer-phone">08x-xxx-xxxx</span>
+                            </span>
+                            <span class="flex items-center gap-1">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                                <span contenteditable="true" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition" id="issuer-email">bigboom.laundry@email.com</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ฝั่งขวา: ประเภทเอกสาร เลขที่ วันที่ และอีเมลลูกค้า -->
+                <div class="text-right flex flex-col justify-between">
+                    <div>
+                        <h2 id="doc-title" class="text-3xl font-extrabold text-blue-600 heading-font tracking-wide">ใบส่งของ</h2>
+                        <p id="doc-subtitle" class="text-sm text-slate-500 uppercase tracking-widest mt-1">Delivery Order</p>
+                    </div>
+
+                    <div class="mt-6 inline-block bg-slate-50 p-4 rounded-lg border border-slate-100 text-left self-end min-w-[280px]">
+                        <div class="grid grid-cols-2 gap-y-2 text-sm text-slate-700">
+                            <div class="font-semibold" id="label-number">เลขที่ใบส่งของ:</div>
+                            <div contenteditable="true" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded font-mono font-medium text-right transition" id="doc-id">QT-202606001</div>
+                            
+                            <div class="font-semibold">วันที่:</div>
+                            <div>
+                                <input type="date" id="doc-date" class="bg-transparent text-right w-full outline-none hover:bg-yellow-50 focus:bg-yellow-50 rounded px-1 cursor-pointer transition">
+                            </div>
+
+                            <div class="font-semibold">อีเมลติดต่อ:</div>
+                            <div contenteditable="true" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded text-right transition font-mono" id="contact-email">contact@bigboomlaundry.com</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="border-slate-200 my-6">
+
+            <!-- ข้อมูลลูกค้า และรายละเอียดโครงการ/ชื่องาน -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                <div class="bg-slate-50 p-4 rounded-lg border-l-4 border-blue-600 relative" id="customer-box">
+                    
+                    <!-- ส่วนเลือกจาก Dropdown List (ไม่แสดงตอนพิมพ์) -->
+                    <div class="no-print mb-4 pb-3 border-b border-slate-200 flex flex-col gap-2">
+                        <label class="text-xs font-bold text-slate-600 uppercase tracking-wider heading-font">เลือกจากรายชื่อลูกค้าด่วน (Dropdown List)</label>
+                        <div class="flex gap-2">
+                            <select id="customer-dropdown" onchange="autoFillCustomerInfo()" class="flex-grow border border-slate-200 rounded-lg text-sm px-3 py-2 bg-white focus:outline-none focus:border-blue-500">
+                                <option value="">-- กรุณาเลือกรายชื่อลูกค้า --</option>
+                            </select>
+                            <button onclick="openCustomerManagerModal()" class="text-xs text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition font-semibold" title="เพิ่มรายชื่อลง Dropdown">
+                                + เพิ่ม/แก้ไขรายชื่อ
+                            </button>
+                        </div>
+                    </div>
+
+                    <h3 class="text-sm font-semibold uppercase text-slate-500 tracking-wider heading-font mb-2">ลูกค้า / ข้อมูลลูกค้า (Customer)</h3>
+                    <div class="text-sm text-slate-800 space-y-1.5">
+                        <div class="flex">
+                            <span class="text-slate-500 w-24 flex-shrink-0">ชื่อลูกค้า:</span>
+                            <span contenteditable="true" class="hover:bg-yellow-100 focus:bg-yellow-100 px-1 rounded flex-grow font-medium transition" id="client-name">บริษัท ลูกค้าจำกัด (มหาชน)</span>
+                        </div>
+                        <div class="flex">
+                            <span class="text-slate-500 w-24 flex-shrink-0">ที่อยู่ลูกค้า:</span>
+                            <span contenteditable="true" class="hover:bg-yellow-100 focus:bg-yellow-100 px-1 rounded flex-grow transition" id="client-address">123/45 ถนนวิภาวดีรังสิต แขวงจอมพล เขตจตุจักร กรุงเทพฯ 10900</span>
+                        </div>
+                        <div class="flex">
+                            <span class="text-slate-500 w-24 flex-shrink-0">เลขผู้เสียภาษี:</span>
+                            <span contenteditable="true" class="hover:bg-yellow-100 focus:bg-yellow-100 px-1 rounded flex-grow transition font-mono" id="client-taxid">0105560000000</span>
+                        </div>
+                        <div class="flex">
+                            <span class="text-slate-500 w-24 flex-shrink-0">ผู้ติดต่อ/โทร:</span>
+                            <span contenteditable="true" class="hover:bg-yellow-100 focus:bg-yellow-100 px-1 rounded flex-grow transition" id="client-contact">คุณสมชาย ใจดี (081-234-5678)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col justify-center bg-slate-50 p-4 rounded-lg border border-slate-100">
+                    <h3 class="text-sm font-semibold uppercase text-slate-500 tracking-wider heading-font mb-2">ข้อมูลชื่องาน (Project Info)</h3>
+                    <div class="text-sm text-slate-800 space-y-2">
+                        <div>
+                            <span class="text-slate-500 block mb-1">ชื่องาน / รายละเอียดโครงการ:</span>
+                            <span contenteditable="true" class="hover:bg-yellow-100 focus:bg-yellow-100 px-1.5 py-1 rounded block font-medium bg-white border border-slate-200 transition" id="project-name">
+                                บริการซักอบรีดผ้าห่มและผ้าปูที่นอนประจำปี 2026
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ส่วนตารางรายการราคา -->
+            <div class="overflow-x-auto mb-6">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr id="table-header" class="bg-blue-600 text-white text-sm heading-font">
+                            <th class="py-3 px-4 rounded-l-lg text-center w-12">ลำดับที่</th>
+                            <th class="py-3 px-4">รายการสินค้า / บริการ</th>
+                            <th class="py-3 px-4 text-center w-24">จำนวน</th>
+                            <th class="py-3 px-4 text-right w-32">ราคาต่อหน่วย</th>
+                            <th class="py-3 px-4 text-right rounded-r-lg w-36">ยอดรวมต่อรายการ</th>
+                            <th class="py-3 px-2 text-center w-10 no-print"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-items" class="text-sm divide-y divide-slate-100">
+                        <!-- รายการสินค้าและบริการจะถูกใส่และเลือกด้วย JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- แผงควบคุมตารางด้านล่าง -->
+            <button onclick="addNewItem()" class="no-print mb-8 flex items-center gap-1.5 text-blue-600 hover:text-blue-800 font-semibold text-sm bg-blue-50 hover:bg-blue-100 py-2 px-4 rounded-lg transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                เพิ่มรายการใหม่
+            </button>
+
+            <!-- ส่วนสรุปค่าใช้จ่าย -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start pt-4 border-t border-slate-100">
+                <div class="bg-slate-50 p-4 rounded-lg text-xs text-slate-600 space-y-3">
+                    <div>
+                        <span class="font-bold block text-slate-700 heading-font mb-1">หมายเหตุ / เงื่อนไข (Terms & Conditions)</span>
+                        <div contenteditable="true" id="terms-box" class="hover:bg-yellow-50 focus:bg-yellow-50 p-1 rounded leading-relaxed transition">
+                            - กำหนดยืนราคา 30 วัน นับจากวันที่ระบุในเอกสารนี้<br>
+                            - เงื่อนไขการชำระเงิน: เครดิต 30 วัน นับจากวันที่ได้รับใบแจ้งหนี้<br>
+                            - หากมีข้อสงสัยกรุณาติดต่อทีมงานตามเบอร์โทรศัพท์ที่แจ้งด้านบน
+                        </div>
+                    </div>
+                    <div>
+                        <span class="font-bold block text-slate-700 heading-font mb-1">บัญชีสำหรับการโอนเงิน (Payment Method)</span>
+                        <div contenteditable="true" id="payment-box" class="hover:bg-yellow-50 focus:bg-yellow-50 p-1 rounded leading-relaxed transition">
+                            ธนาคารกสิกรไทย (KBank)<br>
+                            ชื่อบัญชี: บจก. บิ๊กบูม ลอนดรี้ (BIGBOOM LAUNDRY)<br>
+                            เลขที่บัญชี: 123-4-56789-0
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-slate-600">ยอดรวมก่อนภาษี (Subtotal):</span>
+                        <span id="subtotal" class="font-semibold text-slate-800">0.00</span>
+                    </div>
+
+                    <!-- ภาษีมูลค่าเพิ่ม (VAT) -->
+                    <div class="flex justify-between items-center text-sm">
+                        <div class="flex items-center gap-1">
+                            <input type="checkbox" id="use-vat" checked onchange="calculateTotal()" class="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 no-print">
+                            <label for="use-vat" class="text-slate-600 cursor-pointer">ภาษีมูลค่าเพิ่ม VAT</label>
+                            <span contenteditable="true" id="vat-rate" onblur="calculateTotal()" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition font-mono font-bold text-blue-600">7</span>% :
+                        </div>
+                        <span id="vat-amount" class="font-semibold text-slate-800">0.00</span>
+                    </div>
+
+                    <!-- หักภาษี ณ ที่จ่าย 3% -->
+                    <div class="flex justify-between items-center text-sm border-b border-slate-100 pb-3">
+                        <div class="flex items-center gap-1">
+                            <input type="checkbox" id="use-wht" checked onchange="calculateTotal()" class="w-4 h-4 text-blue-600 border-slate-300 rounded focus:ring-blue-500 no-print">
+                            <label for="use-wht" class="text-slate-600 cursor-pointer">หักภาษี ณ ที่จ่าย</label>
+                            <span contenteditable="true" id="wht-rate" onblur="calculateTotal()" class="hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition font-mono font-bold text-red-600">3</span>% :
+                        </div>
+                        <span id="wht-amount" class="font-semibold text-red-600">0.00</span>
+                    </div>
+
+                    <!-- ยอดสุทธิที่ต้องชำระ -->
+                    <div id="grand-total-box" class="flex justify-between items-center bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        <span class="text-blue-800 font-bold heading-font">ยอดสุทธิที่ต้องชำระ (Total):</span>
+                        <span id="grand-total" class="text-xl font-extrabold text-blue-800">0.00</span>
+                    </div>
+
+                    <div class="text-right text-xs text-slate-500 italic">
+                        (<span id="total-thai-words">ศูนย์บาทถ้วน</span>)
+                    </div>
+                </div>
+            </div>
+
+            <!-- ส่วนท้ายเอกสาร: ลงนามผู้รับบริการและผู้ออกเอกสาร -->
+            <div class="grid grid-cols-2 gap-8 mt-16 text-center text-sm">
+                <div class="flex flex-col justify-end items-center">
+                    <div class="w-48 border-b border-slate-300 mb-2 min-h-[40px] flex items-end justify-center"></div>
+                    <p class="font-medium text-slate-800" contenteditable="true">ผู้รับบริการ / ลูกค้า</p>
+                    <p class="text-xs text-slate-400 mt-1">วันที่: ....../............/......</p>
+                </div>
+
+                <div class="flex flex-col justify-end items-center">
+                    <div class="w-48 border-b border-slate-300 mb-2 min-h-[40px] flex items-end justify-center">
+                        <span class="text-blue-600/20 text-xs italic pointer-events-none select-none font-bold tracking-widest uppercase mb-1">BIGBOOM LAUNDRY</span>
+                    </div>
+                    <p class="font-medium text-slate-800" contenteditable="true">ผู้มีอำนาจลงนาม / ผู้ส่งของ / ผู้รับเงิน</p>
+                    <p class="text-xs text-slate-400 mt-1">วันที่: ....../............/......</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="max-w-4xl mx-auto mt-6 flex justify-between items-center no-print">
+            <button onclick="backToDashboard()" class="text-slate-500 hover:text-slate-800 text-sm font-medium flex items-center gap-1">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+                กลับหน้ารายการข้อมูล
+            </button>
+            <p class="text-xs text-slate-400">BIGBOOM LAUNDRY - Cloud Database Mode</p>
+        </div>
+    </div>
+
+    <!-- โกลบอลโมดอลสำหรับการจัดการรายชื่อลูกค้า (ไม่แสดงตอนพิมพ์) -->
+    <div id="customer-manager-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto no-print">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <!-- Header โมดอล -->
+            <div class="bg-slate-800 text-white p-4 flex justify-between items-center">
+                <h3 class="font-bold heading-font flex items-center gap-2">
+                    <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                    จัดการรายชื่อและข้อมูลผู้ติดต่อลูกค้า (Dropdown List)
+                </h3>
+                <button onclick="closeCustomerManagerModal()" class="text-slate-400 hover:text-white transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- ฟอร์มและตารางจัดการรายชื่อลูกค้า -->
+            <div class="p-6 overflow-y-auto space-y-6 flex-grow">
+                <!-- ส่วนที่ 1: เพิ่มข้อมูลลูกค้าคนใหม่ -->
+                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                    <h4 class="font-bold text-slate-800 text-sm heading-font mb-3" id="customer-form-title">เพิ่มลูกค้าคนใหม่เข้าระบบ</h4>
+                    <form id="customer-form" onsubmit="saveCustomerItem(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <input type="hidden" id="edit-customer-id" value="">
+                        
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 mb-1 font-semibold">ชื่อลูกค้า/ชื่อบริษัท (Customer Name)*</label>
+                            <input type="text" id="cust-name" required placeholder="เช่น บริษัท ลูกค้าดีเด่น จำกัด" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 mb-1 font-semibold">ที่อยู่ลูกค้า (Address)</label>
+                            <textarea id="cust-address" rows="2" placeholder="ที่อยู่ในการออกใบเสร็จ / จัดส่งใบวางบิล" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-600 mb-1 font-semibold">เลขผู้เสียภาษี (Tax ID)</label>
+                            <input type="text" id="cust-taxid" placeholder="13 หลัก เช่น 01055xxxxxxxx" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-600 mb-1 font-semibold">ผู้ติดต่อและเบอร์โทรศัพท์ (Contact)</label>
+                            <input type="text" id="cust-contact" placeholder="คุณสมชาย (081-xxxxxxx)" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div class="sm:col-span-2 flex justify-end gap-2 pt-2">
+                            <button type="button" onclick="resetCustomerForm()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded font-medium transition text-slate-700">ล้างค่า</button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded font-medium transition text-white" id="btn-save-customer">บันทึกรายชื่อลงระบบ</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- ส่วนที่ 2: รายการลูกค้าทั้งหมดที่อยู่ในฐานข้อมูล -->
+                <div>
+                    <h4 class="font-bold text-slate-800 text-sm heading-font mb-3">รายชื่อลูกค้าทั้งหมดในระบบ</h4>
+                    <div class="border border-slate-200 rounded-lg overflow-hidden max-h-[250px] overflow-y-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+                                    <th class="p-2.5">ชื่อลูกค้า</th>
+                                    <th class="p-2.5">ที่อยู่</th>
+                                    <th class="p-2.5">ผู้ติดต่อ/โทร</th>
+                                    <th class="p-2.5 text-center w-24">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modal-customers-tbody" class="divide-y divide-slate-100">
+                                <tr>
+                                    <td colspan="4" class="p-4 text-center text-slate-400">กำลังโหลดรายชื่อลูกค้า...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer โมดอล -->
+            <div class="bg-slate-50 border-t border-slate-200 p-4 flex justify-end">
+                <button onclick="closeCustomerManagerModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-medium rounded-lg text-sm transition">
+                    เสร็จสิ้น / ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- โกลบอลโมดอลสำหรับการจัดการรายการสินค้า/บริการ (ไม่แสดงตอนพิมพ์) -->
+    <div id="item-manager-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4 overflow-y-auto no-print">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <!-- Header โมดอล -->
+            <div class="bg-slate-800 text-white p-4 flex justify-between items-center">
+                <h3 class="font-bold heading-font flex items-center gap-2">
+                    <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
+                    </svg>
+                    จัดการคลังรายการสินค้า / บริการซักอบรีด (Dropdown List)
+                </h3>
+                <button onclick="closeItemManagerModal()" class="text-slate-400 hover:text-white transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- ฟอร์มและตารางจัดการรายชื่อสินค้า -->
+            <div class="p-6 overflow-y-auto space-y-6 flex-grow">
+                <!-- ส่วนที่ 1: เพิ่มข้อมูลสินค้าใหม่ -->
+                <div class="bg-slate-50 p-4 rounded-lg border border-slate-200">
+                    <h4 class="font-bold text-slate-800 text-sm heading-font mb-3" id="item-form-title">เพิ่มสินค้า / บริการใหม่เข้าระบบ</h4>
+                    <form id="item-form" onsubmit="saveStockItem(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        <input type="hidden" id="edit-item-id" value="">
+                        
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 mb-1 font-semibold">ชื่อสินค้า / บริการ (Item Name)*</label>
+                            <input type="text" id="prod-name" required placeholder="เช่น บริการซักอบรีด ผ้าปูที่นอน 6 ฟุต (ขาว)" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 mb-1 font-semibold">คำอธิบายเพิ่มเติม/รายละเอียด (Description)</label>
+                            <input type="text" id="prod-desc" placeholder="เช่น น้ำยาซักสูตรถนอมผ้า พร้อมน้ำยาปรับผ้านุ่มระดับพรีเมียม" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-600 mb-1 font-semibold">ราคาต่อหน่วย (Price)*</label>
+                            <input type="number" step="any" required id="prod-price" placeholder="เช่น 80" class="w-full border border-slate-200 p-2 rounded focus:outline-none focus:border-blue-500 text-sm">
+                        </div>
+
+                        <div class="flex items-end justify-end gap-2 pt-2">
+                            <button type="button" onclick="resetItemForm()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 rounded font-medium transition text-slate-700">ล้างค่า</button>
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded font-medium transition text-white" id="btn-save-item">บันทึกเข้าคลัง</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- ส่วนที่ 2: รายการสินค้าทั้งหมดที่อยู่ในฐานข้อมูล -->
+                <div>
+                    <h4 class="font-bold text-slate-800 text-sm heading-font mb-3">สินค้าและบริการทั้งหมดในระบบ</h4>
+                    <div class="border border-slate-200 rounded-lg overflow-hidden max-h-[250px] overflow-y-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr class="bg-slate-100 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+                                    <th class="p-2.5">ชื่อสินค้า / บริการ</th>
+                                    <th class="p-2.5">คำอธิบาย</th>
+                                    <th class="p-2.5 text-right">ราคาต่อหน่วย</th>
+                                    <th class="p-2.5 text-center w-24">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modal-items-tbody" class="divide-y divide-slate-100">
+                                <tr>
+                                    <td colspan="4" class="p-4 text-center text-slate-400">กำลังโหลดรายการสินค้า...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer โมดอล -->
+            <div class="bg-slate-50 border-t border-slate-200 p-4 flex justify-end">
+                <button onclick="closeItemManagerModal()" class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-medium rounded-lg text-sm transition">
+                    เสร็จสิ้น / ปิดหน้าต่าง
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SDK ของ Firebase และสคริปต์ควบคุมทั้งหมด -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, onSnapshot, addDoc, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // คอนฟิกูเรชัน Firebase จากส่วนสภาพแวดล้อมระบบ
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // ตัวแปรเก็บสถานะการทำงานภายในแอป
+        let currentUser = null;
+        let documentsList = []; // เก็บประวัติเอกสารทั้งหมดที่ดึงมาจากฐานข้อมูล
+        let customersList = []; // เก็บรายชื่อลูกค้าทั้งหมดในระบบ (Dropdown)
+        let stockItemsList = []; // เก็บรายการสินค้า/บริการทั้งหมดในระบบ (Dropdown)
+        let currentEditingDocId = null; // null หมายถึงกำลังสร้างเอกสารใหม่
+        let activeThemeColor = '#2563eb';
+        let currentDocType = 'quotation'; // quotation หรือ invoice
+
+        // ผูกฟังก์ชันต่าง ๆ ภายนอกสคริปต์เพื่อให้ HTML สามารถเรียกใช้ผ่าน onclick หรือ onchange ได้แบบปลอดภัย
+        window.setDocType = setDocType;
+        window.updateThemeColor = updateThemeColor;
+        window.removeItem = removeItem;
+        window.addNewItem = addNewItem;
+        window.calculateTotal = calculateTotal;
+        window.previewLogo = previewLogo;
+        window.removeLogo = removeLogo;
+        window.openNewDocument = openNewDocument;
+        window.viewDocumentDetail = viewDocumentDetail;
+        window.deleteDocument = deleteDocument;
+        window.saveDocumentToCloud = saveDocumentToCloud;
+        window.backToDashboard = backToDashboard;
+        window.filterHistoryTable = filterHistoryTable;
+
+        // ฟังก์ชันสำหรับ Dropdown List ลูกค้า
+        window.openCustomerManagerModal = openCustomerManagerModal;
+        window.closeCustomerManagerModal = closeCustomerManagerModal;
+        window.saveCustomerItem = saveCustomerItem;
+        window.editCustomerItem = editCustomerItem;
+        window.deleteCustomerItem = deleteCustomerItem;
+        window.resetCustomerForm = resetCustomerForm;
+        window.autoFillCustomerInfo = autoFillCustomerInfo;
+        window.updateCustomerMonthlySummary = updateCustomerMonthlySummary;
+
+        // ฟังก์ชันสำหรับ Dropdown List สินค้า/บริการ
+        window.openItemManagerModal = openItemManagerModal;
+        window.closeItemManagerModal = closeItemManagerModal;
+        window.saveStockItem = saveStockItem;
+        window.editStockItem = editStockItem;
+        window.deleteStockItem = deleteStockItem;
+        window.resetItemForm = resetItemForm;
+        window.autoFillItemRow = autoFillItemRow;
+
+        // ระบบแจ้งเตือนพรีเมียม (Premium Notification Systems) แทน Alert / Confirm แบบดั้งเดิม
+        window.showToast = function(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            let bg = 'bg-emerald-600';
+            if (type === 'error') bg = 'bg-red-600';
+            if (type === 'warning') bg = 'bg-amber-500';
+            
+            toast.className = `${bg} text-white px-4 py-3 rounded-lg shadow-xl flex items-center gap-2 text-sm transition-all duration-300 transform translate-y-2 opacity-0 font-medium`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        };
+
+        window.showConfirm = function(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').innerText = title;
+            document.getElementById('confirm-message').innerText = message;
+            modal.classList.remove('hidden');
+            
+            const btnCancel = document.getElementById('btn-confirm-cancel');
+            const btnOk = document.getElementById('btn-confirm-ok');
+            
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                btnCancel.removeEventListener('click', onCancelClick);
+                btnOk.removeEventListener('click', onOkClick);
+            };
+            
+            const onCancelClick = () => cleanup();
+            const onOkClick = () => {
+                onConfirm();
+                cleanup();
+            };
+            
+            btnCancel.addEventListener('click', onCancelClick);
+            btnOk.addEventListener('click', onOkClick);
+        };
+
+        // 1) จัดการการยืนยันตัวตน (Authentication) ตาม Rule 3
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Authentication failed: ", err);
+                showSyncStatus("เกิดข้อผิดพลาดในการเชื่อมต่อฐานข้อมูล", "bg-red-500");
+            }
+        };
+
+        initAuth();
+
+        // ติดตามการเปลี่ยนแปลงสถานะการเข้าสู่ระบบ
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                document.getElementById('user-display').innerText = `ID: ${user.uid}`;
+                showSyncStatus("เชื่อมต่อฐานข้อมูล Cloud สำเร็จ", "bg-emerald-600");
+                
+                // ตั้งค่าเดือนเริ่มต้นใน Month Picker สรุปรายเดือน
+                const now = new Date();
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                document.getElementById('summary-month-picker').value = `${year}-${month}`;
+
+                // เริ่มติดตามข้อมูลเมื่อล็อคอินเสร็จสมบูรณ์
+                listenToDocuments();
+                listenToCustomers();
+                listenToItems(); // เรียกติดตามคลังสินค้า
+            } else {
+                showSyncStatus("ไม่พร้อมเชื่อมต่อฐานข้อมูล", "bg-red-500");
+            }
+        });
+
+        // 2) ดึงข้อมูลประวัติเอกสารแบบ Real-time ตาม Rule 1 และ Rule 2
+        function listenToDocuments() {
+            if (!currentUser) return;
+
+            const publicCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'documents');
+            
+            onSnapshot(publicCollectionRef, (snapshot) => {
+                documentsList = [];
+                snapshot.forEach((doc) => {
+                    documentsList.push({
+                        id: doc.id,
+                        ...doc.data()
+                    });
+                });
+                
+                updateDashboardStats();
+                renderHistoryTable(documentsList);
+                updateCustomerMonthlySummary(); // อัปเดตสถิติรายชื่อและรายได้ของลูกค้าแต่ละคนย้อนหลัง
+            }, (error) => {
+                console.error("เกิดข้อผิดพลาดในการดึงข้อมูลย้อนหลัง: ", error);
+                showSyncStatus("ดึงข้อมูลย้อนหลังไม่สำเร็จ", "bg-red-500");
+            });
+        }
+
+        // 3) ดึงข้อมูล Dropdown รายชื่อลูกค้าแบบ Real-time ตาม Rule 1 และ Rule 2
+        function listenToCustomers() {
+            if (!currentUser) return;
+
+            const customersCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'customers');
+
+            onSnapshot(customersCollectionRef, (snapshot) => {
+                customersList = [];
+                snapshot.forEach((doc) => {
+                    customersList.push({
+                        id: doc.id,
+                        ...doc.data()
+                    });
+                });
+
+                // เรียงลำดับชื่อลูกค้าในหน่วยความจำ (RULE 2)
+                customersList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+
+                renderCustomerDropdown();
+                renderCustomerModalTable();
+            }, (error) => {
+                console.error("เกิดข้อผิดพลาดในการดึงข้อมูลรายชื่อลูกค้า: ", error);
+            });
+        }
+
+        // 4) ดึงข้อมูลคลังสินค้า/บริการแบบ Real-time ตาม Rule 1 และ Rule 2
+        function listenToItems() {
+            if (!currentUser) return;
+
+            const itemsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+
+            onSnapshot(itemsCollectionRef, (snapshot) => {
+                stockItemsList = [];
+                snapshot.forEach((doc) => {
+                    stockItemsList.push({
+                        id: doc.id,
+                        ...doc.data()
+                    });
+                });
+
+                // เรียงลำดับชื่อสินค้าในหน่วยความจำ (RULE 2)
+                stockItemsList.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+
+                // อัปเดตตารางในโมดอลและอัปเดต Dropdowns ทั้งหมดในตารางทำบิล
+                renderItemModalTable();
+                updateAllRowDropdowns();
+            }, (error) => {
+                console.error("เกิดข้อผิดพลาดในการดึงคลังสินค้า: ", error);
+            });
+        }
+
+        // ---------------- ระบบสรุปยอดรวมของแต่ละลูกค้าในแต่ละเดือน (RULE 2) ----------------
+        function updateCustomerMonthlySummary() {
+            const monthPicker = document.getElementById('summary-month-picker');
+            if (!monthPicker) return;
+            const selectedMonth = monthPicker.value;
+            if (!selectedMonth) return;
+
+            const summaryBody = document.getElementById('customer-summary-body');
+            if (!summaryBody) return;
+
+            const clientTotals = {};
+
+            documentsList.forEach(doc => {
+                if (doc.docDate && doc.docDate.startsWith(selectedMonth)) {
+                    const client = doc.clientName || 'ไม่ระบุชื่อลูกค้า';
+                    if (!clientTotals[client]) {
+                        clientTotals[client] = { invoice: 0, quotation: 0 };
+                    }
+                    if (doc.docType === 'invoice') {
+                        clientTotals[client].invoice += doc.grandTotal || 0;
+                    } else if (doc.docType === 'quotation') {
+                        clientTotals[client].quotation += doc.grandTotal || 0;
+                    }
+                }
+            });
+
+            const clients = Object.keys(clientTotals);
+            if (clients.length === 0) {
+                summaryBody.innerHTML = `
+                    <div class="text-center py-12 text-slate-400 text-sm bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <svg class="w-8 h-8 mx-auto text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                        </svg>
+                        ไม่มีประวัติเอกสารในเดือนนี้
+                    </div>
+                `;
+                return;
+            }
+
+            clients.sort((a, b) => clientTotals[b].invoice - clientTotals[a].invoice);
+
+            summaryBody.innerHTML = "";
+            clients.forEach(client => {
+                const invoiceTotal = clientTotals[client].invoice;
+                const quoteTotal = clientTotals[client].quotation;
+
+                const card = document.createElement('div');
+                card.className = "flex flex-col p-3 bg-slate-50 rounded-lg border border-slate-100 gap-1 hover:border-blue-200 transition shadow-sm";
+                card.innerHTML = `
+                    <div class="font-bold text-slate-800 text-sm truncate" title="${client}">${client}</div>
+                    <div class="flex justify-between text-xs mt-1">
+                        <span class="text-slate-500">ยอดบิลเงินสด (Cash Bill):</span>
+                        <span class="font-bold text-indigo-600">฿${invoiceTotal.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                    </div>
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-400">ยอดใบส่งของ (Delivery Order):</span>
+                        <span class="text-slate-500">฿${quoteTotal.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                    </div>
+                `;
+                summaryBody.appendChild(card);
+            });
+        }
+
+        // ---------------- ระบบ Dropdown & จัดการลูกค้า ----------------
+
+        function openCustomerManagerModal() {
+            document.getElementById('customer-manager-modal').classList.remove('hidden');
+            resetCustomerForm();
+        }
+
+        function closeCustomerManagerModal() {
+            document.getElementById('customer-manager-modal').classList.add('hidden');
+        }
+
+        function resetCustomerForm() {
+            document.getElementById('customer-form').reset();
+            document.getElementById('edit-customer-id').value = "";
+            document.getElementById('customer-form-title').innerText = "เพิ่มลูกค้าคนใหม่เข้าระบบ";
+            document.getElementById('btn-save-customer').innerText = "บันทึกรายชื่อลงระบบ";
+        }
+
+        function renderCustomerDropdown() {
+            const dropdown = document.getElementById('customer-dropdown');
+            const currentValue = dropdown.value;
+
+            dropdown.innerHTML = '<option value="">-- กรุณาเลือกรายชื่อลูกค้า --</option>';
+
+            customersList.forEach(cust => {
+                const opt = document.createElement('option');
+                opt.value = cust.id;
+                opt.innerText = cust.name;
+                dropdown.appendChild(opt);
+            });
+
+            if (currentValue && customersList.some(c => c.id === currentValue)) {
+                dropdown.value = currentValue;
+            }
+        }
+
+        function autoFillCustomerInfo() {
+            const dropdown = document.getElementById('customer-dropdown');
+            const selectedId = dropdown.value;
+
+            if (!selectedId) return;
+
+            const customer = customersList.find(c => c.id === selectedId);
+            if (customer) {
+                document.getElementById('client-name').innerText = customer.name || "";
+                document.getElementById('client-address').innerText = customer.address || "";
+                document.getElementById('client-taxid').innerText = customer.taxid || "";
+                document.getElementById('client-contact').innerText = customer.contact || "";
+            }
+        }
+
+        function renderCustomerModalTable() {
+            const tbody = document.getElementById('modal-customers-tbody');
+            if (customersList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="p-4 text-center text-slate-400">ไม่มีข้อมูลรายชื่อลูกค้าในระบบ คุณสามารถพิมพ์เพิ่มลูกค้าคนแรกได้จากฟอร์มด้านบน</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = "";
+            customersList.forEach(cust => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition text-slate-700";
+                tr.innerHTML = `
+                    <td class="p-2.5 font-semibold text-slate-800 max-w-[150px] truncate" title="${cust.name || ''}">${cust.name || ''}</td>
+                    <td class="p-2.5 max-w-[200px] truncate" title="${cust.address || ''}">${cust.address || '-'}</td>
+                    <td class="p-2.5 max-w-[150px] truncate" title="${cust.contact || ''}">${cust.contact || '-'}</td>
+                    <td class="p-2.5 text-center flex items-center justify-center gap-1.5">
+                        <button onclick="editCustomerItem('${cust.id}')" class="text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded transition text-[10px] font-medium">แก้ไข</button>
+                        <button onclick="deleteCustomerItem('${cust.id}', '${cust.name}')" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 p-1 rounded transition" title="ลบจากระบบ Dropdown">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveCustomerItem(event) {
+            event.preventDefault();
+            if (!currentUser) {
+                showToast("ระบบคลาวด์ไม่พร้อมใช้งาน กรุณารอสักครู่", "error");
+                return;
+            }
+
+            const custId = document.getElementById('edit-customer-id').value;
+            const name = document.getElementById('cust-name').value.trim();
+            const address = document.getElementById('cust-address').value.trim();
+            const taxid = document.getElementById('cust-taxid').value.trim();
+            const contact = document.getElementById('cust-contact').value.trim();
+
+            const customerPayload = { name, address, taxid, contact, updatedAt: new Date().toISOString() };
+
+            try {
+                if (custId) {
+                    const custRef = doc(db, 'artifacts', appId, 'public', 'data', 'customers', custId);
+                    await updateDoc(custRef, customerPayload);
+                    showToast("อัปเดตรายชื่อลูกค้าเรียบร้อยแล้ว");
+                } else {
+                    const collectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'customers');
+                    await addDoc(collectionRef, { ...customerPayload, createdAt: new Date().toISOString() });
+                    showToast("เพิ่มรายชื่อลูกค้าเข้าระบบด่วนแล้ว!");
+                }
+                resetCustomerForm();
+            } catch (err) {
+                console.error("เกิดข้อผิดพลาดในการบันทึกรายชื่อลูกค้า: ", err);
+                showToast("ไม่สามารถบันทึกรายชื่อได้สำเร็จ", "error");
+            }
+        }
+
+        function editCustomerItem(custId) {
+            const customer = customersList.find(c => c.id === custId);
+            if (!customer) return;
+
+            document.getElementById('edit-customer-id').value = customer.id;
+            document.getElementById('cust-name').value = customer.name || "";
+            document.getElementById('cust-address').value = customer.address || "";
+            document.getElementById('cust-taxid').value = customer.taxid || "";
+            document.getElementById('cust-contact').value = customer.contact || "";
+
+            document.getElementById('customer-form-title').innerText = "แก้ไขข้อมูลลูกค้า: " + customer.name;
+            document.getElementById('btn-save-customer').innerText = "บันทึกการแก้ไข";
+        }
+
+        function deleteCustomerItem(custId, custName) {
+            showConfirm(
+                "ลบข้อมูลลูกค้า", 
+                `คุณต้องการลบคุณ "${custName}" ออกจากระบบเลือกด่วนหรือไม่?`, 
+                async () => {
+                    try {
+                        const custRef = doc(db, 'artifacts', appId, 'public', 'data', 'customers', custId);
+                        await deleteDoc(custRef);
+                        showToast("ลบข้อมูลเรียบร้อยแล้ว");
+                        
+                        const dropdown = document.getElementById('customer-dropdown');
+                        if (dropdown.value === custId) {
+                            dropdown.value = "";
+                        }
+                    } catch (err) {
+                        console.error("ลบลูกค้าไม่สำเร็จ: ", err);
+                        showToast("ลบข้อมูลไม่สำเร็จ", "error");
+                    }
+                }
+            );
+        }
+
+        // ---------------- ระบบคลังและจัดการรายการสินค้า (Items) ----------------
+
+        function openItemManagerModal() {
+            document.getElementById('item-manager-modal').classList.remove('hidden');
+            resetItemForm();
+        }
+
+        function closeItemManagerModal() {
+            document.getElementById('item-manager-modal').classList.add('hidden');
+        }
+
+        function resetItemForm() {
+            document.getElementById('item-form').reset();
+            document.getElementById('edit-item-id').value = "";
+            document.getElementById('item-form-title').innerText = "เพิ่มสินค้า / บริการใหม่เข้าระบบ";
+            document.getElementById('btn-save-item').innerText = "บันทึกเข้าคลัง";
+        }
+
+        function renderItemModalTable() {
+            const tbody = document.getElementById('modal-items-tbody');
+            if (stockItemsList.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="p-4 text-center text-slate-400">ไม่มีข้อมูลรายการในคลัง คุณสามารถเพิ่มสินค้า/บริการได้จากฟอร์มด้านบน</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = "";
+            stockItemsList.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition text-slate-700";
+                tr.innerHTML = `
+                    <td class="p-2.5 font-semibold text-slate-800 max-w-[150px] truncate" title="${item.name || ''}">${item.name || ''}</td>
+                    <td class="p-2.5 max-w-[200px] truncate" title="${item.desc || ''}">${item.desc || '-'}</td>
+                    <td class="p-2.5 text-right font-semibold text-slate-800">฿${(item.price || 0).toLocaleString('th-TH', {minimumFractionDigits: 2})}</td>
+                    <td class="p-2.5 text-center flex items-center justify-center gap-1.5">
+                        <button onclick="editStockItem('${item.id}')" class="text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded transition text-[10px] font-medium">แก้ไข</button>
+                        <button onclick="deleteStockItem('${item.id}', '${item.name}')" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 p-1 rounded transition" title="ลบจากระบบ">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function saveStockItem(event) {
+            event.preventDefault();
+            if (!currentUser) {
+                showToast("ระบบคลาวด์ไม่พร้อมใช้งาน กรุณารอสักครู่", "error");
+                return;
+            }
+
+            const itemId = document.getElementById('edit-item-id').value;
+            const name = document.getElementById('prod-name').value.trim();
+            const desc = document.getElementById('prod-desc').value.trim();
+            const price = parseFloat(document.getElementById('prod-price').value) || 0;
+
+            const itemPayload = { name, desc, price, updatedAt: new Date().toISOString() };
+
+            try {
+                if (itemId) {
+                    const itemRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', itemId);
+                    await updateDoc(itemRef, itemPayload);
+                    showToast("ปรับปรุงรายละเอียดสินค้าเรียบร้อยแล้ว");
+                } else {
+                    const collectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'items');
+                    await addDoc(collectionRef, { ...itemPayload, createdAt: new Date().toISOString() });
+                    showToast("เพิ่มรายการสินค้าใหม่เข้าสู่คลังเรียบร้อยแล้ว!");
+                }
+                resetItemForm();
+            } catch (err) {
+                console.error("เกิดข้อผิดพลาดในการบันทึกสินค้า: ", err);
+                showToast("ไม่สามารถบันทึกสินค้าได้สำเร็จ", "error");
+            }
+        }
+
+        function editStockItem(itemId) {
+            const item = stockItemsList.find(i => i.id === itemId);
+            if (!item) return;
+
+            document.getElementById('edit-item-id').value = item.id;
+            document.getElementById('prod-name').value = item.name || "";
+            document.getElementById('prod-desc').value = item.desc || "";
+            document.getElementById('prod-price').value = item.price || 0;
+
+            document.getElementById('item-form-title').innerText = "แก้ไขข้อมูลสินค้า: " + item.name;
+            document.getElementById('btn-save-item').innerText = "บันทึกการแก้ไข";
+        }
+
+        function deleteStockItem(itemId, itemName) {
+            showConfirm(
+                "ลบข้อมูลสินค้า", 
+                `คุณต้องการลบคุณ "${itemName}" ออกจากระบบคลังใช่หรือไม่?`, 
+                async () => {
+                    try {
+                        const itemRef = doc(db, 'artifacts', appId, 'public', 'data', 'items', itemId);
+                        await deleteDoc(itemRef);
+                        showToast("ลบข้อมูลคลังเรียบร้อยแล้ว");
+                    } catch (err) {
+                        console.error("ลบสินค้าไม่สำเร็จ: ", err);
+                        showToast("ลบข้อมูลไม่สำเร็จ", "error");
+                    }
+                }
+            );
+        }
+
+        // ฟังก์ชันสร้างตัวเลือกสินค้า Dropdown ในตารางบิล
+        function createItemDropdownMarkup(selectedValueId = "") {
+            let selectHtml = `<select onchange="autoFillItemRow(this)" class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-xs px-2 py-1.5 rounded outline-none focus:border-blue-500 no-print">`;
+            selectHtml += `<option value="">-- ค้นหาและเลือกสินค้า/บริการด่วน --</option>`;
+            
+            stockItemsList.forEach(item => {
+                const selected = item.id === selectedValueId ? "selected" : "";
+                selectHtml += `<option value="${item.id}" ${selected}>${item.name} (฿${item.price.toFixed(2)})</option>`;
+            });
+            
+            selectHtml += `</select>`;
+            return selectHtml;
+        }
+
+        // อัปเดต Dropdowns ทั้งหมดในบิลเมื่อข้อมูลคลังสินค้ามีการเปลี่ยน
+        function updateAllRowDropdowns() {
+            const dropdownContainers = document.querySelectorAll('.item-dropdown-container');
+            dropdownContainers.forEach(container => {
+                const currentSelectedId = container.dataset.selectedId || "";
+                container.innerHTML = createItemDropdownMarkup(currentSelectedId);
+            });
+        }
+
+        // เติมข้อมูลลงในตารางแถวเมื่อเลือกประเภทสินค้าจาก Dropdown
+        function autoFillItemRow(selectElement) {
+            const selectedId = selectElement.value;
+            const container = selectElement.closest('.item-dropdown-container');
+            
+            // อัปเดต data-selected-id เพื่อรักษาสถานะเวลา Re-render
+            container.dataset.selectedId = selectedId;
+
+            if (!selectedId) return;
+
+            const item = stockItemsList.find(i => i.id === selectedId);
+            if (item) {
+                const row = selectElement.closest('tr');
+                row.querySelector('.item-desc').innerText = item.name;
+                row.querySelector('.item-subdesc').innerText = item.desc || "";
+                row.querySelector('.item-price').value = item.price;
+                row.querySelector('.item-qty').value = 1; // ตั้งจำนวนเริ่มต้นเป็น 1 เสมอ
+                
+                calculateTotal();
+            }
+        }
+
+        // ---------------- สิ้นสุดระบบจัดการคลังและสินค้า ----------------
+
+        // แสดงผลตารางประวัติเอกสารย้อนหลังทั้งหมด
+        function renderHistoryTable(list) {
+            const tbody = document.getElementById('history-table-body');
+            
+            if (list.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" class="py-12 text-center text-slate-400">
+                            <p class="font-medium text-slate-500 text-base">ไม่พบข้อมูลใบส่งของหรือบิลเงินสดที่เคยบันทึกไว้</p>
+                            <p class="text-xs text-slate-400 mt-1">คลิกปุ่ม "สร้างเอกสารใหม่" ด้านบน เพื่อเริ่มบันทึกข้อมูลย้อนหลัง</p>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = "";
+            
+            // เรียงลำดับข้อมูลด้วย Javascript แทนการใช้ Firestore OrderBy ตามกฎ Rule 2
+            const sortedList = [...list].sort((a, b) => new Date(b.docDate || 0) - new Date(a.docDate || 0));
+
+            sortedList.forEach((docData) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition border-b border-slate-100";
+                
+                const typeLabel = docData.docType === 'quotation' 
+                    ? '<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">ใบส่งของ</span>'
+                    : '<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 text-[10px] font-semibold">บิลเงินสด</span>';
+
+                // ฟอร์แมตวันที่แบบสั้นภาษาไทย
+                const formattedDate = docData.docDate ? new Date(docData.docDate).toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' }) : '-';
+                
+                tr.innerHTML = `
+                    <td class="py-3 px-5 font-medium text-slate-600">${formattedDate}</td>
+                    <td class="py-3 px-5">${typeLabel}</td>
+                    <td class="py-3 px-5 font-mono font-bold text-slate-800">${docData.docId || '-'}</td>
+                    <td class="py-3 px-5 max-w-[150px] truncate" title="${docData.clientName || ''}">${docData.clientName || '-'}</td>
+                    <td class="py-3 px-5 text-right font-semibold text-slate-800">฿${(docData.grandTotal || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td class="py-3 px-5 text-center flex items-center justify-center gap-1.5">
+                        <button onclick="viewDocumentDetail('${docData.id}')" class="text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded font-medium text-xs transition">
+                            เปิด
+                        </button>
+                        <button onclick="deleteDocument('${docData.id}', '${docData.docId}')" class="text-red-500 hover:text-red-700 bg-red-50 hover:bg-red-100 p-1 rounded transition" title="ลบข้อมูล">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                            </svg>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ค้นหาและคัดกรองข้อมูลประวัติย้อนหลัง
+        function filterHistoryTable() {
+            const searchValue = document.getElementById('search-input').value.toLowerCase();
+            const filterType = document.getElementById('filter-type').value;
+
+            const filtered = documentsList.filter(docData => {
+                const matchesSearch = 
+                    (docData.docId && docData.docId.toLowerCase().includes(searchValue)) ||
+                    (docData.clientName && docData.clientName.toLowerCase().includes(searchValue)) ||
+                    (docData.projectName && docData.projectName.toLowerCase().includes(searchValue));
+
+                const matchesType = 
+                    filterType === 'all' || 
+                    docData.docType === filterType;
+
+                return matchesSearch && matchesType;
+            });
+
+            renderHistoryTable(filtered);
+        }
+
+        // อัปเดตตัวเลขแผงสรุป
+        function updateDashboardStats() {
+            let quoteCount = 0;
+            let quoteAmount = 0;
+            let invoiceCount = 0;
+            let invoiceAmount = 0;
+
+            documentsList.forEach((doc) => {
+                if (doc.docType === 'quotation') {
+                    quoteCount++;
+                    quoteAmount += doc.grandTotal || 0;
+                } else {
+                    invoiceCount++;
+                    invoiceAmount += doc.grandTotal || 0;
+                }
+            });
+
+            document.getElementById('stat-quote-count').innerText = quoteCount;
+            document.getElementById('stat-quote-amount').innerText = "฿" + quoteAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('stat-invoice-count').innerText = invoiceCount;
+            document.getElementById('stat-invoice-amount').innerText = "฿" + invoiceAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        // แสดงผลแถบเชื่อมต่อคลาวด์
+        function showSyncStatus(message, bgColorClass) {
+            const el = document.getElementById('sync-status');
+            el.className = `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium text-white ${bgColorClass}`;
+            el.innerHTML = `<span class="w-2 h-2 rounded-full bg-white"></span> ${message}`;
+        }
+
+        // ================= สลับหน้าควบคุมและเตรียมเอกสาร =================
+        function openNewDocument() {
+            currentEditingDocId = null; // ตั้งค่าเป็นเอกสารใหม่
+            
+            // ล้างค่าฟอร์มกลับไปตั้งต้น
+            document.getElementById('doc-id').innerText = currentDocType === 'quotation' ? 'QT-' + getNewDocIdSuffix() : 'INV-' + getNewDocIdSuffix();
+            document.getElementById('doc-date').valueAsDate = new Date();
+            
+            // คืนค่าข้อมูลเริ่มต้น (กรณีไม่ใช้ Dropdown)
+            document.getElementById('customer-dropdown').value = "";
+            document.getElementById('client-name').innerText = "บริษัท ลูกค้าจำกัด (มหาชน)";
+            document.getElementById('client-address').innerText = "123/45 ถนนวิภาวดีรังสิต แขวงจอมพล เขตจตุจักร กรุงเทพฯ 10900";
+            document.getElementById('client-taxid').innerText = "0105560000000";
+            document.getElementById('client-contact').innerText = "คุณสมชาย ใจดี (081-234-5678)";
+            document.getElementById('project-name').innerText = "บริการซักอบรีดผ้าห่มและผ้าปูที่นอนประจำปี 2026";
+            
+            // แฟล็กตั้งต้นรายการราคาเริ่มต้น
+            const tbody = document.getElementById('invoice-items');
+            tbody.innerHTML = "";
+            
+            // สลับวิวหน้าจอ
+            document.getElementById('dashboard-view').classList.add('hidden');
+            document.getElementById('editor-view').classList.remove('hidden');
+
+            setDocType(currentDocType);
+            addNewItem(); // สร้างสินค้าเริ่มต้น 1 รายการ
+        }
+
+        // เปิดแก้ไขรายละเอียดเอกสารที่มีอยู่แล้ว
+        async function viewDocumentDetail(docFirebaseId) {
+            showSyncStatus("กำลังเรียกข้อมูลย้อนหลัง...", "bg-amber-500");
+            
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'documents', docFirebaseId);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    currentEditingDocId = docFirebaseId;
+                    currentDocType = data.docType || 'quotation';
+
+                    // บรรจุค่าต่างๆ ลงใน DOM
+                    document.getElementById('doc-id').innerText = data.docId || '';
+                    document.getElementById('doc-date').value = data.docDate || '';
+                    document.getElementById('contact-email').innerText = data.contactEmail || '';
+                    
+                    document.getElementById('client-name').innerText = data.clientName || '';
+                    document.getElementById('client-address').innerText = data.clientAddress || '';
+                    document.getElementById('client-taxid').innerText = data.clientTaxId || '';
+                    document.getElementById('client-contact').innerText = data.clientContact || '';
+                    
+                    const dropdown = document.getElementById('customer-dropdown');
+                    dropdown.value = "";
+                    if (data.customerId) {
+                        dropdown.value = data.customerId;
+                    }
+
+                    document.getElementById('project-name').innerText = data.projectName || '';
+                    
+                    document.getElementById('terms-box').innerHTML = data.termsText || '';
+                    document.getElementById('payment-box').innerHTML = data.paymentText || '';
+                    
+                    document.getElementById('use-vat').checked = data.useVat !== undefined ? data.useVat : true;
+                    document.getElementById('vat-rate').innerText = data.vatRate || "7";
+                    
+                    document.getElementById('use-wht').checked = data.useWht !== undefined ? data.useWht : true;
+                    document.getElementById('wht-rate').innerText = data.whtRate || "3";
+
+                    // บรรจุรายการสินค้าในตาราง
+                    const tbody = document.getElementById('invoice-items');
+                    tbody.innerHTML = "";
+                    
+                    const items = data.items || [];
+                    items.forEach((item, index) => {
+                        const tr = document.createElement('tr');
+                        tr.className = "hover:bg-slate-50/50 transition";
+                        tr.innerHTML = `
+                            <td class="py-3.5 px-4 text-center font-medium text-slate-500 row-index">${index + 1}</td>
+                            <td class="py-3.5 px-4">
+                                <div class="item-dropdown-container mb-1.5 no-print" data-selected-id="${item.stockId || ''}">
+                                    ${createItemDropdownMarkup(item.stockId || '')}
+                                </div>
+                                <div contenteditable="true" class="font-medium text-slate-800 hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition item-desc">${item.desc || ''}</div>
+                                <div contenteditable="true" class="text-xs text-slate-400 mt-0.5 hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition item-subdesc">${item.subdesc || ''}</div>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <input type="number" step="any" value="${item.qty}" oninput="calculateTotal()" class="w-full bg-transparent text-center border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:ring-0 p-1 rounded transition font-medium item-qty">
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <input type="number" step="any" value="${item.price}" oninput="calculateTotal()" class="w-full bg-transparent text-right border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:ring-0 p-1 rounded transition font-medium item-price">
+                            </td>
+                            <td class="py-3.5 px-4 text-right font-semibold text-slate-800 item-total">0.00</td>
+                            <td class="py-3.5 px-2 text-center no-print">
+                                <button onclick="removeItem(this)" class="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-50 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                </button>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+
+                    if (data.logoBase64) {
+                        const logoImage = document.getElementById('logo-image');
+                        const logoImagePrint = document.getElementById('logo-image-print');
+                        const logoPlaceholder = document.getElementById('logo-placeholder');
+                        const btnRemoveLogo = document.getElementById('btn-remove-logo');
+
+                        logoImage.src = data.logoBase64;
+                        logoImage.classList.remove('hidden');
+                        logoImagePrint.src = data.logoBase64;
+                        logoPlaceholder.classList.add('hidden');
+                        btnRemoveLogo.classList.remove('hidden');
+                    } else {
+                        const logoImage = document.getElementById('logo-image');
+                        const logoPlaceholder = document.getElementById('logo-placeholder');
+                        const btnRemoveLogo = document.getElementById('btn-remove-logo');
+                        logoImage.src = "";
+                        logoImage.classList.add('hidden');
+                        logoPlaceholder.classList.remove('hidden');
+                        btnRemoveLogo.classList.add('hidden');
+                    }
+
+                    document.getElementById('dashboard-view').classList.add('hidden');
+                    document.getElementById('editor-view').classList.remove('hidden');
+                    
+                    setDocType(currentDocType);
+                    calculateTotal();
+                    showSyncStatus("ดึงข้อมูลสำเร็จย้อนหลังสำเร็จ", "bg-emerald-600");
+                } else {
+                    showToast("ไม่พบข้อมูลเอกสารนี้ในระบบ!", "error");
+                }
+            } catch (err) {
+                console.error("เรียกข้อมูลผิดพลาด: ", err);
+                showSyncStatus("เกิดข้อผิดพลาดในการเปิดเอกสาร", "bg-red-500");
+            }
+        }
+
+        // บันทึกหรือสร้างเอกสารลงระบบ Cloud
+        async function saveDocumentToCloud() {
+            if (!currentUser) {
+                showToast("ระบบยังไม่พร้อมบันทึกเนื่องจากไม่ได้เชื่อมต่อคลาวด์", "error");
+                return;
+            }
+
+            const btnSave = document.getElementById('btn-save-cloud');
+            const originalBtnHtml = btnSave.innerHTML;
+            btnSave.innerHTML = `
+                <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg> กำลังบันทึกย้อนหลัง...
+            `;
+            btnSave.disabled = true;
+
+            try {
+                const docId = document.getElementById('doc-id').innerText.trim();
+                const docDate = document.getElementById('doc-date').value;
+                const contactEmail = document.getElementById('contact-email').innerText.trim();
+                
+                const clientName = document.getElementById('client-name').innerText.trim();
+                const clientAddress = document.getElementById('client-address').innerText.trim();
+                const clientTaxId = document.getElementById('client-taxid').innerText.trim();
+                const clientContact = document.getElementById('client-contact').innerText.trim();
+                
+                const customerId = document.getElementById('customer-dropdown').value;
+
+                const projectName = document.getElementById('project-name').innerText.trim();
+                
+                const termsText = document.getElementById('terms-box').innerHTML;
+                const paymentText = document.getElementById('payment-box').innerHTML;
+                
+                const useVat = document.getElementById('use-vat').checked;
+                const vatRate = document.getElementById('vat-rate').innerText.trim();
+                
+                const useWht = document.getElementById('use-wht').checked;
+                const whtRate = document.getElementById('wht-rate').innerText.trim();
+
+                const subtotal = parseFloat(document.getElementById('subtotal').innerText.replace(/,/g, '')) || 0;
+                const grandTotal = parseFloat(document.getElementById('grand-total').innerText.replace(/,/g, '')) || 0;
+
+                // รวบรวมข้อมูลในแถวตารางรายการ
+                const itemRows = document.querySelectorAll('#invoice-items tr');
+                const items = [];
+                itemRows.forEach(row => {
+                    const desc = row.querySelector('.item-desc').innerText.trim();
+                    const subdesc = row.querySelector('.item-subdesc').innerText.trim();
+                    const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+                    const price = parseFloat(row.querySelector('.item-price').value) || 0;
+                    
+                    // บันทึก Stock ID เพื่อนำมาเชื่อมโยงการพรีโหลดตอนเปิดเอกสารใหม่
+                    const dropdownContainer = row.querySelector('.item-dropdown-container');
+                    const stockId = dropdownContainer ? dropdownContainer.dataset.selectedId : "";
+
+                    items.push({ desc, subdesc, qty, price, stockId });
+                });
+
+                const logoImage = document.getElementById('logo-image');
+                const logoBase64 = logoImage.src && logoImage.src.startsWith('data:') ? logoImage.src : "";
+
+                const documentPayload = {
+                    docId,
+                    docDate,
+                    docType: currentDocType,
+                    contactEmail,
+                    clientName,
+                    clientAddress,
+                    clientTaxId,
+                    clientContact,
+                    customerId,
+                    projectName,
+                    termsText,
+                    paymentText,
+                    useVat,
+                    vatRate,
+                    useWht,
+                    whtRate,
+                    subtotal,
+                    grandTotal,
+                    items,
+                    logoBase64,
+                    updatedAt: new Date().toISOString()
+                };
+
+                if (currentEditingDocId) {
+                    const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'documents', currentEditingDocId);
+                    await updateDoc(docRef, documentPayload);
+                } else {
+                    const collectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'documents');
+                    const newDocRef = await addDoc(collectionRef, {
+                        ...documentPayload,
+                        createdAt: new Date().toISOString()
+                    });
+                    currentEditingDocId = newDocRef.id;
+                }
+
+                showSyncStatus("บันทึกประวัติย้อนหลังเรียบร้อย", "bg-emerald-600");
+                showToast("ระบบได้เซฟประวัติและบันทึกเอกสารเรียบร้อยแล้ว!");
+            } catch (err) {
+                console.error("บันทึกข้อมูลล้มเหลว: ", err);
+                showToast("เกิดข้อผิดพลาดในการบันทึกข้อมูล", "error");
+                showSyncStatus("เซฟบันทึกข้อมูลล้มเหลว", "bg-red-500");
+            } finally {
+                btnSave.innerHTML = originalBtnHtml;
+                btnSave.disabled = false;
+            }
+        }
+
+        // ลบเอกสารออกจากระบบ
+        function deleteDocument(docFirebaseId, userFriendlyDocId) {
+            showConfirm(
+                "ลบประวัติเอกสาร", 
+                `คุณต้องการลบเอกสารเลขที่ ${userFriendlyDocId || ''} หรือไม่? ข้อมูลจะไม่สามารถกู้คืนได้`, 
+                async () => {
+                    showSyncStatus("กำลังดำเนินการลบ...", "bg-amber-500");
+                    try {
+                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'documents', docFirebaseId);
+                        await deleteDoc(docRef);
+                        showSyncStatus("ลบข้อมูลสำเร็จ", "bg-emerald-600");
+                        showToast("ลบข้อมูลประวัติเอกสารเรียบร้อยแล้ว");
+                    } catch (err) {
+                        console.error("ลบข้อมูลผิดพลาด: ", err);
+                        showSyncStatus("ลบข้อมูลล้มเหลว", "bg-red-500");
+                        showToast("เกิดข้อผิดพลาดในการลบข้อมูล", "error");
+                    }
+                }
+            );
+        }
+
+        // กลับไปหน้าสถิติแดชบอร์ด
+        function backToDashboard() {
+            document.getElementById('editor-view').classList.add('hidden');
+            document.getElementById('dashboard-view').classList.remove('hidden');
+            currentEditingDocId = null;
+        }
+
+        // เครื่องมือสร้างตัวเลขสุ่มรหัสเอกสารเริ่มต้น
+        function getNewDocIdSuffix() {
+            const now = new Date();
+            const yearStr = now.getFullYear();
+            const monthStr = String(now.getMonth() + 1).padStart(2, '0');
+            const randomStr = Math.floor(100 + Math.random() * 900);
+            return `${yearStr}${monthStr}${randomStr}`;
+        }
+
+        // สลับประเภทเอกสาร
+        function setDocType(type) {
+            currentDocType = type;
+            const btnQuote = document.getElementById('btn-quote');
+            const btnInvoice = document.getElementById('btn-invoice');
+            const docTitle = document.getElementById('doc-title');
+            const docSubtitle = document.getElementById('doc-subtitle');
+            const labelNumber = document.getElementById('label-number');
+            const docIdEl = document.getElementById('doc-id');
+
+            if (type === 'quotation') {
+                btnQuote.className = "px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-l-lg";
+                btnInvoice.className = "px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 border-t border-b border-r border-slate-200 rounded-r-lg hover:bg-slate-200";
+                
+                docTitle.innerText = "ใบส่งของ";
+                docSubtitle.innerText = "Delivery Order";
+                labelNumber.innerText = "เลขที่ใบส่งของ:";
+                
+                if (!currentEditingDocId && !docIdEl.innerText.startsWith('QT-')) {
+                    docIdEl.innerText = "QT-" + getNewDocIdSuffix();
+                }
+            } else {
+                btnQuote.className = "px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 border-l border-t border-b border-slate-200 rounded-l-lg hover:bg-slate-200";
+                btnInvoice.className = "px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-r-lg";
+                
+                docTitle.innerText = "บิลเงินสด";
+                docSubtitle.innerText = "Cash Bill";
+                labelNumber.innerText = "เลขที่บิลเงินสด:";
+                
+                if (!currentEditingDocId && !docIdEl.innerText.startsWith('INV-')) {
+                    docIdEl.innerText = "INV-" + getNewDocIdSuffix();
+                }
+            }
+            updateThemeColor(activeThemeColor);
+        }
+
+        // จัดการปรับแต่งสีธีม
+        function updateThemeColor(color) {
+            activeThemeColor = color;
+            document.getElementById('doc-title').style.color = color;
+            document.getElementById('theme-accent-bar').style.backgroundColor = color;
+            document.getElementById('customer-box').style.borderColor = color;
+            document.getElementById('table-header').style.backgroundColor = color;
+
+            const grandTotalBox = document.getElementById('grand-total-box');
+            grandTotalBox.style.backgroundColor = adjustColorLightness(color, 0.93);
+            grandTotalBox.style.borderColor = adjustColorLightness(color, 0.85);
+            document.getElementById('grand-total').style.color = color;
+            grandTotalBox.querySelector('span:first-child').style.color = color;
+
+            const btnQuote = document.getElementById('btn-quote');
+            const btnInvoice = document.getElementById('btn-invoice');
+
+            if (btnQuote.classList.contains('text-white')) {
+                btnQuote.style.backgroundColor = color;
+            } else {
+                btnQuote.style.backgroundColor = '';
+            }
+
+            if (btnInvoice.classList.contains('text-white')) {
+                btnInvoice.style.backgroundColor = color;
+            } else {
+                btnInvoice.style.backgroundColor = '';
+            }
+        }
+
+        function adjustColorLightness(hex, percent) {
+            let r = parseInt(hex.substring(1, 3), 16);
+            let g = parseInt(hex.substring(3, 5), 16);
+            let b = parseInt(hex.substring(5, 7), 16);
+
+            r = Math.round(r + (255 - r) * percent);
+            g = Math.round(g + (255 - g) * percent);
+            b = Math.round(b + (255 - b) * percent);
+
+            return `rgb(${r}, ${g}, ${b})`;
+        }
+
+        // ลบรายการแถว
+        function removeItem(button) {
+            const row = button.closest('tr');
+            row.remove();
+            calculateTotal();
+            reorderRows();
+        }
+
+        function reorderRows() {
+            const rows = document.querySelectorAll('.row-index');
+            rows.forEach((td, index) => {
+                td.innerText = index + 1;
+            });
+        }
+
+        // เพิ่มรายการแถวใหม่ พร้อมติดตั้ง Dropdown เลือกสินค้า
+        function addNewItem() {
+            const tbody = document.getElementById('invoice-items');
+            const newRowIndex = tbody.children.length + 1;
+            
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-slate-50/50 transition";
+            tr.innerHTML = `
+                <td class="py-3.5 px-4 text-center font-medium text-slate-500 row-index">${newRowIndex}</td>
+                <td class="py-3.5 px-4">
+                    <div class="item-dropdown-container mb-1.5 no-print" data-selected-id="">
+                        ${createItemDropdownMarkup()}
+                    </div>
+                    <div contenteditable="true" class="font-medium text-slate-800 hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition item-desc">ระบุชื่องาน / บริการซักอบรีด</div>
+                    <div contenteditable="true" class="text-xs text-slate-400 mt-0.5 hover:bg-yellow-50 focus:bg-yellow-50 px-1 rounded transition item-subdesc">รายละเอียดของบริการ...</div>
+                </td>
+                <td class="py-3.5 px-4">
+                    <input type="number" step="any" value="1" oninput="calculateTotal()" class="w-full bg-transparent text-center border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:ring-0 p-1 rounded transition font-medium item-qty">
+                </td>
+                <td class="py-3.5 px-4">
+                    <input type="number" step="any" value="0" oninput="calculateTotal()" class="w-full bg-transparent text-right border-b border-transparent hover:border-slate-300 focus:border-blue-500 focus:ring-0 p-1 rounded transition font-medium item-price">
+                </td>
+                <td class="py-3.5 px-4 text-right font-semibold text-slate-800 item-total">0.00</td>
+                <td class="py-3.5 px-2 text-center no-print">
+                    <button onclick="removeItem(this)" class="text-red-500 hover:text-red-700 p-1 rounded-full hover:bg-red-50 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+            calculateTotal();
+        }
+
+        // คำนวณราคาสรุปทั้งหมด
+        function calculateTotal() {
+            const rows = document.querySelectorAll('#invoice-items tr');
+            let subtotal = 0;
+
+            rows.forEach((row) => {
+                const qtyInput = row.querySelector('.item-qty');
+                const priceInput = row.querySelector('.item-price');
+                const totalTd = row.querySelector('.item-total');
+
+                const qty = parseFloat(qtyInput.value) || 0;
+                const price = parseFloat(priceInput.value) || 0;
+                const itemTotal = qty * price;
+
+                totalTd.innerText = itemTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                subtotal += itemTotal;
+            });
+
+            document.getElementById('subtotal').innerText = subtotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+            let vatAmount = 0;
+            const useVat = document.getElementById('use-vat').checked;
+            const vatRatePercent = parseFloat(document.getElementById('vat-rate').innerText) || 0;
+            
+            if (useVat) {
+                vatAmount = (subtotal * vatRatePercent) / 100;
+                document.getElementById('vat-amount').innerText = vatAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            } else {
+                document.getElementById('vat-amount').innerText = "0.00";
+            }
+
+            let whtAmount = 0;
+            const useWht = document.getElementById('use-wht').checked;
+            const whtRatePercent = parseFloat(document.getElementById('wht-rate').innerText) || 0;
+
+            if (useWht) {
+                whtAmount = (subtotal * whtRatePercent) / 100;
+                document.getElementById('wht-amount').innerText = "-" + whtAmount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            } else {
+                document.getElementById('wht-amount').innerText = "0.00";
+            }
+
+            const grandTotal = subtotal + vatAmount - whtAmount;
+            document.getElementById('grand-total').innerText = grandTotal.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('total-thai-words').innerText = convertThaiBaht(grandTotal);
+        }
+
+        // อัปโหลดพรีวิวโลโก้
+        function previewLogo(event) {
+            const input = event.target;
+            const logoImage = document.getElementById('logo-image');
+            const logoImagePrint = document.getElementById('logo-image-print');
+            const logoPlaceholder = document.getElementById('logo-placeholder');
+            const btnRemoveLogo = document.getElementById('btn-remove-logo');
+            
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    logoImage.src = e.target.result;
+                    logoImage.classList.remove('hidden');
+                    logoImagePrint.src = e.target.result;
+                    logoPlaceholder.classList.add('hidden');
+                    btnRemoveLogo.classList.remove('hidden');
+                }
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        // นำโลโก้ออก
+        function removeLogo(event) {
+            event.stopPropagation();
+            const input = document.getElementById('logo-input');
+            const logoImage = document.getElementById('logo-image');
+            const logoImagePrint = document.getElementById('logo-image-print');
+            const logoPlaceholder = document.getElementById('logo-placeholder');
+            const btnRemoveLogo = document.getElementById('btn-remove-logo');
+
+            input.value = "";
+            logoImage.src = "";
+            logoImage.classList.add('hidden');
+            logoImagePrint.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='80' viewBox='0 0 200 80'><rect width='200' height='80' fill='%23f3f4f6' rx='8'/><text x='50%' y='55%' font-family='sans-serif' font-size='14' fill='%239ca3af' text-anchor='middle'>BIGBOOM LAUNDRY</text></svg>";
+            logoPlaceholder.classList.remove('hidden');
+            btnRemoveLogo.classList.add('hidden');
+        }
+
+        // แปลงจำนวนเงินบาทไทยเป็นตัวหนังสือภาษาไทย
+        function convertThaiBaht(num) {
+            if (num === null || num === undefined || isNaN(num)) return "ศูนย์บาทถ้วน";
+            num = Math.round(num * 100) / 100;
+            
+            const txtNum = ["ศูนย์", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า"];
+            const txtDigit = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน", "ล้าน"];
+            
+            let str = num.toString().split(".");
+            let bahtStr = str[0];
+            let satangStr = str.length > 1 ? str[1] : "";
+
+            let isNegative = false;
+            if (bahtStr.startsWith("-")) {
+                isNegative = true;
+                bahtStr = bahtStr.substring(1);
+            }
+
+            let result = "";
+
+            if (parseInt(bahtStr) === 0 && (satangStr === "" || parseInt(satangStr) === 0)) {
+                return "ศูนย์บาทถ้วน";
+            }
+
+            if (parseInt(bahtStr) > 0) {
+                result += convertSection(bahtStr, txtNum, txtDigit) + "บาท";
+            }
+
+            if (satangStr !== "" && parseInt(satangStr) > 0) {
+                if (satangStr.length === 1) satangStr += "0";
+                result += convertSection(satangStr.substring(0, 2), txtNum, txtDigit) + "สตางค์";
+            } else {
+                result += "ถ้วน";
+            }
+
+            if (isNegative) {
+                result = "ลบ" + result;
+            }
+
+            return result;
+        }
+
+        function convertSection(numberStr, txtNum, txtDigit) {
+            let result = "";
+            let len = numberStr.length;
+            
+            for (let i = 0; i < len; i++) {
+                let digit = parseInt(numberStr.charAt(i));
+                let position = len - i - 1;
+
+                if (digit !== 0) {
+                    if (position === 0 && digit === 1 && len > 1) {
+                        result += "เอ็ด";
+                    } else if (position === 1 && digit === 1) {
+                        result += "สิบ";
+                    } else if (position === 1 && digit === 2) {
+                        result += "ยี่สิบ";
+                    } else {
+                        result += txtNum[digit] + txtDigit[position];
+                    }
+                }
+            }
+            return result;
+        }
+    </script>
+</body>
+</html>
